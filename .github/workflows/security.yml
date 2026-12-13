@@ -124,9 +124,10 @@ jobs:
         with:
           project: task-management-api
           path: "."
-          format: HTML,JSON
+          format: HTML
           out: reports
           args: >
+            --format JSON
             --failOnCVSS 7
             --nvdApiKey ${{ secrets.NVD_API_KEY }}
             --suppression .github/dependency-check-suppressions.xml
