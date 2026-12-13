@@ -133,44 +133,6 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Download verified application JAR
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: verified-app-jar
-          path: target/
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-
-      - name: Build production Docker image once (linux/amd64)
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
-        with:
-          context: .
-          platforms: linux/amd64
-          load: true
-          push: false
-          tags: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPOSITORY }}:sha-${{ github.sha }}
-
-      - name: Report all container HIGH/CRITICAL vulnerabilities (fixed and unfixed)
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPOSITORY }}:sha-${{ github.sha }}
-          severity: HIGH,CRITICAL
-          ignore-unfixed: false
-          format: json
-          output: trivy-image-report.json
-          exit-code: "0"
-
-      - name: Print and enforce Trivy image vulnerability policy
-        run: node .github/scripts/enforce-trivy-policy.mjs trivy-image-report.json
-
-      - name: Upload Trivy Docker image scan report
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: trivy-image-report
-          path: trivy-image-report.json
-
       - name: Require GitHub OIDC IAM role configuration
         run: |
           if [ -z "$AWS_ROLE_TO_ASSUME" ]; then
@@ -188,26 +150,75 @@ jobs:
       - name: Log in to Amazon ECR
         uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2
 
+      - id: ecr-check
+        name: Check if immutable commit tag already exists in ECR
+        run: |
+          chmod +x scripts/resolve-ecr-image.sh
+          ./scripts/resolve-ecr-image.sh "sha-${{ github.sha }}"
+
+      - name: Download verified application JAR
+        if: steps.ecr-check.outputs.exists != 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: verified-app-jar
+          path: target/
+
+      - name: Set up Docker Buildx
+        if: steps.ecr-check.outputs.exists != 'true'
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build production Docker image once (linux/amd64)
+        if: steps.ecr-check.outputs.exists != 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPOSITORY }}:sha-${{ github.sha }}
+
+      - name: Report all container HIGH/CRITICAL vulnerabilities (fixed and unfixed)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.ecr-check.outputs.image_ref }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          format: json
+          output: trivy-image-report.json
+          exit-code: "0"
+
+      - name: Print and enforce Trivy image vulnerability policy
+        run: node .github/scripts/enforce-trivy-policy.mjs trivy-image-report.json
+
+      - name: Upload Trivy Docker image scan report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: trivy-image-report
+          path: trivy-image-report.json
+
       - name: Push scanned immutable image to Amazon ECR
+        if: steps.ecr-check.outputs.exists != 'true'
         run: docker push "${{ env.ECR_REGISTRY }}/${{ env.ECR_REPOSITORY }}:sha-${{ github.sha }}"
 
+      - id: ecr-push
+        name: Resolve newly pushed ECR image digest
+        if: steps.ecr-check.outputs.exists != 'true'
+        run: ./scripts/resolve-ecr-image.sh "sha-${{ github.sha }}" --require-exists
+
       - id: ecr-meta
-        name: Resolve pushed ECR image digest
+        name: Export final immutable ECR image digest
         run: |
-          DIGEST=$(aws ecr describe-images \
-            --region "$AWS_REGION" \
-            --repository-name "$ECR_REPOSITORY" \
-            --image-ids "imageTag=sha-${{ github.sha }}" \
-            --query "imageDetails[0].imageDigest" \
-            --output text)
-          if [ -z "$DIGEST" ] || [ "$DIGEST" = "None" ] || [[ "$DIGEST" != sha256:* ]]; then
-            echo "::error::Failed to resolve valid ECR sha256 digest for tag sha-${{ github.sha }} (got: $DIGEST)"
-            exit 1
+          if [ "${{ steps.ecr-check.outputs.exists }}" = "true" ]; then
+            DIGEST="${{ steps.ecr-check.outputs.digest }}"
+            DIGEST_URI="${{ steps.ecr-check.outputs.digest_uri }}"
+          else
+            DIGEST="${{ steps.ecr-push.outputs.digest }}"
+            DIGEST_URI="${{ steps.ecr-push.outputs.digest_uri }}"
           fi
-          DIGEST_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}@${DIGEST}"
           echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
           echo "digest_uri=${DIGEST_URI}" >> "$GITHUB_OUTPUT"
-          echo "Resolved immutable ECR digest URI: ${DIGEST_URI}"
+          echo "Selected immutable ECR digest URI: ${DIGEST_URI}"
 
       - name: Wait for ECR Basic Scan and enforce vulnerability policy
         run: |
