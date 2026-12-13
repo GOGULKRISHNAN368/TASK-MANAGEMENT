@@ -28,9 +28,7 @@ export default [
       sourceType: "module",
       globals: {
         process: "readonly",
-        console: "readonly",
-        fetch: "readonly",
-        Buffer: "readonly"
+        console: "readonly"
       }
     }
   }

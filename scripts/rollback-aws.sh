@@ -32,6 +32,15 @@ if [ -z "\$TARGET_IMAGE" ]; then
   exit 0
 fi
 
+RUNNING_IMAGE=\$(docker inspect --format='{{.Config.Image}}' "$CONTAINER_NAME" 2>/dev/null || true)
+RUNNING_DIGEST=\$(docker inspect --format='{{index .RepoDigests 0}}' "$CONTAINER_NAME" 2>/dev/null || true)
+if [ "\$RUNNING_IMAGE" = "\$TARGET_IMAGE" ] || [ "\$RUNNING_DIGEST" = "\$TARGET_IMAGE" ]; then
+  if health=\$(curl -fsS http://127.0.0.1:8080/actuator/health 2>/dev/null) && grep -q '"status":"UP"' <<< "\$health"; then
+    echo "Existing healthy container already matches rollback target (\$TARGET_IMAGE); skipping restart."
+    exit 0
+  fi
+fi
+
 if [ ! -f "$ENV_FILE" ]; then
   echo "Missing runtime env file: $ENV_FILE" >&2
   exit 1
@@ -94,11 +103,13 @@ PARAMS_JSON=$(node -e '
 ' "$REMOTE_SCRIPT")
 
 echo "Triggering automated rollback via SSM on ${EC2_INSTANCE_ID} (${AWS_REGION})..."
+SSM_COMMENT="Rollback ${CONTAINER_NAME}"
+SSM_COMMENT="${SSM_COMMENT:0:100}"
 COMMAND_ID=$(aws ssm send-command \
   --region "$AWS_REGION" \
   --instance-ids "$EC2_INSTANCE_ID" \
   --document-name "AWS-RunShellScript" \
-  --comment "Rollback ${CONTAINER_NAME}" \
+  --comment "$SSM_COMMENT" \
   --parameters "$PARAMS_JSON" \
   --query "Command.CommandId" \
   --output text)

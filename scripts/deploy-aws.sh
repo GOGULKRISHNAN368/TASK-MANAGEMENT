@@ -16,6 +16,16 @@ if [ -z "$IMAGE_URI" ]; then
   exit 1
 fi
 
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  echo "ssm_dispatched=false" >> "$GITHUB_OUTPUT"
+fi
+
+SHORT_REF="${IMAGE_URI##*@}"
+SHORT_REF="${SHORT_REF##*:}"
+SHORT_REF="${SHORT_REF:0:19}"
+SSM_COMMENT="Deploy ${CONTAINER_NAME} (${SHORT_REF})"
+SSM_COMMENT="${SSM_COMMENT:0:100}"
+
 REMOTE_SCRIPT=$(cat <<EOF
 set -euo pipefail
 mkdir -p /var/lib/task-management
@@ -38,6 +48,7 @@ if [ "\$ENV_OWNER" != "0" ] || [ "\$ENV_PERMS" != "600" ]; then
 fi
 
 aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+docker pull "$IMAGE_URI"
 
 PRIOR_IMAGE=""
 if [ -f /var/lib/task-management/current-image ]; then
@@ -56,7 +67,6 @@ if [ -f /var/lib/task-management/current-digest ]; then
   fi
 fi
 
-docker pull "$IMAGE_URI"
 docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
 
 LOG_OPTS="--log-driver=json-file --log-opt max-size=10m --log-opt max-file=3"
@@ -121,14 +131,19 @@ PARAMS_JSON=$(node -e '
 ' "$REMOTE_SCRIPT")
 
 echo "Sending SSM deployment command to ${EC2_INSTANCE_ID} (${AWS_REGION})..."
+echo "Deploying immutable ECR image: ${IMAGE_URI}"
 COMMAND_ID=$(aws ssm send-command \
   --region "$AWS_REGION" \
   --instance-ids "$EC2_INSTANCE_ID" \
   --document-name "AWS-RunShellScript" \
-  --comment "Deploy immutable image ${IMAGE_URI}" \
+  --comment "$SSM_COMMENT" \
   --parameters "$PARAMS_JSON" \
   --query "Command.CommandId" \
   --output text)
+
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  echo "ssm_dispatched=true" >> "$GITHUB_OUTPUT"
+fi
 
 echo "SSM CommandId: ${COMMAND_ID}"
 for _ in $(seq 1 72); do

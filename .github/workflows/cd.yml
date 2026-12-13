@@ -178,9 +178,6 @@ jobs:
             exit 1
           fi
 
-      - name: Inspect GitHub OIDC token claims (temporary diagnostic)
-        run: node .github/scripts/inspect-oidc-claims.mjs
-
       - name: Configure AWS credentials via GitHub OIDC
         uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
         with:
@@ -260,9 +257,6 @@ jobs:
             exit 1
           fi
 
-      - name: Inspect GitHub OIDC token claims (temporary diagnostic)
-        run: node .github/scripts/inspect-oidc-claims.mjs
-
       - name: Configure AWS credentials via GitHub OIDC
         uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
         with:
@@ -270,7 +264,8 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
           audience: sts.amazonaws.com
 
-      - name: Deploy immutable ECR digest to EC2 via AWS SSM and verify loopback health
+      - id: ssm-deploy
+        name: Deploy immutable ECR digest to EC2 via AWS SSM and verify loopback health
         env:
           EXPECTED_COMMIT: ${{ github.sha }}
           LOG_DRIVER: ${{ vars.AWS_LOG_DRIVER || 'json-file' }}
@@ -279,7 +274,7 @@ jobs:
           ./scripts/deploy-aws.sh "${{ needs.build-scan-push-ecr.outputs.digest_uri }}"
 
       - name: Automated rollback via AWS SSM on failure
-        if: failure()
+        if: failure() && steps.ssm-deploy.outputs.ssm_dispatched == 'true'
         env:
           LOG_DRIVER: ${{ vars.AWS_LOG_DRIVER || 'json-file' }}
         run: ./scripts/rollback-aws.sh
