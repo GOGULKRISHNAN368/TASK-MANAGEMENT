@@ -61,9 +61,11 @@ jobs:
           ./mvnw package -DskipTests
           nohup java -jar target/task-management-api-*.jar >/tmp/app.log 2>&1 &
           ./scripts/health-check.sh http://127.0.0.1:8080
+      - name: Setup Grafana k6
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1.3.0
       - name: Run k6 test
-        uses: grafana/k6-action@v0.3.0
+        uses: grafana/run-k6-action@54385d2a25c222a08b4a3aec6b653b8fb370a1ed # v1.6.0
         env:
           BASE_URL: ${{ inputs.target_url || 'http://127.0.0.1:8080' }}
         with:
-          filename: performance/${{ inputs.test_type || 'smoke' }}-test.js
+          path: performance/${{ inputs.test_type || 'smoke' }}-test.js

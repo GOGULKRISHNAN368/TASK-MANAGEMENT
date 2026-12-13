@@ -88,7 +88,7 @@ jobs:
             --failOnCVSS 7
             --suppression .github/dependency-check-suppressions.xml
       - name: Generate CycloneDX SBOM
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: "."
@@ -96,7 +96,7 @@ jobs:
           output: sbom.cdx.json
           skip-dirs: .mvn/apache-maven-3.9.11
       - name: Report all filesystem HIGH/CRITICAL vulnerabilities (fixed and unfixed)
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: "."
@@ -130,7 +130,7 @@ jobs:
       - run: ./mvnw package -DskipTests -B
       - run: docker build -t task-management-api:security .
       - name: Scan Docker image for all HIGH/CRITICAL CVEs (fixed and unfixed)
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: task-management-api:security
           format: json

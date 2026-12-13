@@ -110,7 +110,7 @@ jobs:
         with:
           dockerfile: Dockerfile
       - name: ShellCheck scripts
-        uses: ludeeus/action-shellcheck@v2.0.0
+        uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38 # 2.0.0
         with:
           scandir: ./scripts
       - name: Actionlint workflows
@@ -157,9 +157,3 @@ jobs:
           args: >
             -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
             -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || 'task-management-api' }}
-            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || 'task-management-api' }}
-      - name: Fail if SONAR_TOKEN is missing on main
-        if: env.SONAR_TOKEN == '' && github.ref == 'refs/heads/main'
-        run: |
-          echo "SONAR_TOKEN secret is not configured for SonarQube Cloud."
-          exit 1

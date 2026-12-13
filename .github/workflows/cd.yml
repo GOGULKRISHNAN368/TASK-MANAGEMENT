@@ -45,7 +45,7 @@ jobs:
           dockerfile: Dockerfile
 
       - name: ShellCheck scripts
-        uses: ludeeus/action-shellcheck@v2.0.0
+        uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38 # 2.0.0
         with:
           scandir: ./scripts
 
@@ -79,7 +79,7 @@ jobs:
         run: ./mvnw dependency:resolve -B
 
       - name: Generate CycloneDX SBOM
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: "."
@@ -88,7 +88,7 @@ jobs:
           skip-dirs: .mvn/apache-maven-3.9.11
 
       - name: Report all filesystem HIGH/CRITICAL vulnerabilities (fixed and unfixed)
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: "."
@@ -148,7 +148,7 @@ jobs:
           tags: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPOSITORY }}:sha-${{ github.sha }}
 
       - name: Report all container HIGH/CRITICAL vulnerabilities (fixed and unfixed)
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPOSITORY }}:sha-${{ github.sha }}
           severity: HIGH,CRITICAL
