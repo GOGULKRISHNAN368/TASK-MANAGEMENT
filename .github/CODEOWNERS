@@ -1,0 +1,6 @@
+# Default code owners for pull request reviews
+* @GOGULKRISHNAN368
+/.github/ @GOGULKRISHNAN368
+/scripts/ @GOGULKRISHNAN368
+/Dockerfile @GOGULKRISHNAN368
+/docker-compose.yml @GOGULKRISHNAN368

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Task Management users">
+  <title>Task Management | Users</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body data-page="users">
+  <header class="topbar">
+    <a class="brand" href="/">TaskFlow</a>
+    <nav aria-label="Primary navigation"><a class="nav-link" href="/">Dashboard</a><a class="nav-link active" href="/users.html">Users</a><a class="nav-link" href="/tasks.html">Tasks</a><button id="logout-button" class="button secondary small" type="button">Sign out</button></nav>
+  </header>
+  <main class="container">
+    <section class="page-heading"><div><p class="eyebrow">Workspace</p><h1>User management</h1><p class="muted">Create and maintain task owners.</p></div><button id="new-user-button" class="button primary" type="button">Add user</button></section>
+    <div id="notification" class="notification" role="status" aria-live="polite"></div>
+    <section id="user-form-panel" class="panel form-panel" hidden>
+      <div class="panel-heading"><div><h2 id="user-form-title">Add user</h2><p class="muted">Passwords are stored as secure BCrypt hashes.</p></div><button id="cancel-user-button" class="icon-button" type="button" aria-label="Close form">×</button></div>
+      <form id="user-form" novalidate>
+        <input id="user-id" type="hidden">
+        <div class="form-grid"><label>Name<input id="user-name" name="name" required maxlength="100" autocomplete="name"><span class="field-error" data-error-for="name"></span></label><label>Email<input id="user-email" name="email" type="email" required maxlength="255" autocomplete="email"><span class="field-error" data-error-for="email"></span></label><label>Password<input id="user-password" name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password"><span class="field-error" data-error-for="password"></span><small id="password-help" class="help-text">At least 8 characters.</small></label></div>
+        <div class="form-actions"><button class="button primary" id="save-user-button" type="submit">Save user</button><button class="button secondary" id="reset-user-button" type="reset">Reset</button></div>
+      </form>
+    </section>
+    <section class="panel"><div class="toolbar"><label class="search-label" for="user-search">Search users<input id="user-search" type="search" placeholder="Name or email"></label><span id="user-count" class="muted"></span></div><div class="table-wrap"><table><caption class="sr-only">Registered users</caption><thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Created</th><th>Actions</th></tr></thead><tbody id="users-table-body"></tbody></table></div><div id="users-empty" class="empty-state" hidden><strong>No users yet</strong><span>Create a user to assign tasks.</span></div></section>
+  </main>
+  <script type="module" src="/js/users.js"></script>
+</body>
+</html>

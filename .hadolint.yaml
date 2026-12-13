@@ -1,0 +1,4 @@
+failure-threshold: warning
+trustedRegistries:
+  - docker.io
+  - 886594960575.dkr.ecr.ap-south-1.amazonaws.com

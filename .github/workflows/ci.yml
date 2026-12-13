@@ -1,0 +1,165 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-test:
+    name: Backend Build, Tests & 100% JaCoCo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Run unit, Testcontainers MySQL ITs, REST Assured & JaCoCo 100% check
+        run: ./mvnw verify
+      - name: Upload JaCoCo report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-report
+          path: target/site/jacoco/
+
+  frontend-test:
+    name: Frontend ESLint & 100% Vitest Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test:coverage
+      - name: Upload frontend coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: coverage/
+
+  playwright-e2e:
+    name: Playwright E2E Smoke Suite
+    runs-on: ubuntu-latest
+    needs: [backend-test, frontend-test]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: task_management
+          MYSQL_USER: taskapp
+          MYSQL_PASSWORD: ci-password
+          MYSQL_ROOT_PASSWORD: ci-root-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -u root -pci-root-password --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Package application JAR
+        run: ./mvnw package -DskipTests
+      - name: Start Spring Boot & run Playwright
+        env:
+          SPRING_PROFILES_ACTIVE: local
+          SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/task_management?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+          SPRING_DATASOURCE_USERNAME: taskapp
+          SPRING_DATASOURCE_PASSWORD: ci-password
+        run: |
+          java -jar target/task-management-api-*.jar &
+          APP_PID=$!
+          trap 'kill "$APP_PID" || true' EXIT
+          ./scripts/health-check.sh http://127.0.0.1:8080
+          npx playwright test --project=chromium
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+
+  lint-infra:
+    name: Hadolint, ShellCheck & Actionlint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hadolint Dockerfile
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+      - name: ShellCheck scripts
+        uses: ludeeus/action-shellcheck@v2.0.0
+        with:
+          scandir: ./scripts
+      - name: Actionlint workflows
+        uses: reviewdog/action-actionlint@v1.65.0
+
+  sonarcloud:
+    name: SonarQube Cloud Analysis
+    runs-on: ubuntu-latest
+    needs: [backend-test, frontend-test]
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: actions/download-artifact@v4
+        with:
+          name: jacoco-report
+          path: target/site/jacoco/
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-coverage
+          path: coverage/
+      - name: Verify SonarQube Cloud credentials are configured
+        run: |
+          if [ -z "$SONAR_TOKEN" ] || [ -z "$SONAR_ORGANIZATION" ]; then
+            echo "::error::SonarQube Cloud is unavailable: configure SONAR_TOKEN secret and SONAR_ORGANIZATION variable."
+            exit 1
+          fi
+      - name: Compile classes for Sonar analysis
+        run: ./mvnw test-compile
+      - name: Run SonarQube Cloud scan
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || 'task-management-api' }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || 'task-management-api' }}
+      - name: Fail if SONAR_TOKEN is missing on main
+        if: env.SONAR_TOKEN == '' && github.ref == 'refs/heads/main'
+        run: |
+          echo "SONAR_TOKEN secret is not configured for SonarQube Cloud."
+          exit 1

@@ -1,0 +1,14 @@
+spring:
+  config:
+    activate:
+      on-profile: test
+  datasource:
+    hikari:
+      maximum-pool-size: 5
+  flyway:
+    clean-disabled: false
+server:
+  port: 0
+logging:
+  level:
+    root: WARN

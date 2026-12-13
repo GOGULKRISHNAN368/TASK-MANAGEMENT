@@ -1,0 +1,10 @@
+.git
+.github
+target/*
+!target/task-management-api-*.jar
+node_modules
+coverage
+playwright-report
+test-results
+*.md
+.env

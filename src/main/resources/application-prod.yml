@@ -1,0 +1,42 @@
+spring:
+  config:
+    activate:
+      on-profile: prod
+  datasource:
+    url: ${DB_URL:jdbc:mysql://${DB_HOST:task-management-db.ctwo8ye0yev8.ap-south-1.rds.amazonaws.com}:${DB_PORT:3306}/${DB_NAME:task_management}?sslMode=VERIFY_IDENTITY&serverTimezone=UTC}
+    username: ${DB_USERNAME:taskapp}
+    password: ${DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:2}
+      minimum-idle: ${DB_POOL_MIN_IDLE:0}
+      idle-timeout: 120000
+      max-lifetime: 600000
+      connection-timeout: 30000
+  jpa:
+    show-sql: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+server:
+  port: ${SERVER_PORT:8080}
+  forward-headers-strategy: native
+  tomcat:
+    threads:
+      max: ${SERVER_TOMCAT_MAX_THREADS:32}
+      min-spare: 4
+  error:
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+app:
+  admin:
+    username: ${APP_ADMIN_USERNAME:}
+    password-hash: ${APP_ADMIN_PASSWORD_HASH:}
+logging:
+  level:
+    root: INFO
+    com.example.taskmanagement: INFO

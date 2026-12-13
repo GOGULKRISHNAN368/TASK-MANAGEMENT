@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Task Management dashboard">
+  <title>Task Management | Dashboard</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body data-page="dashboard">
+  <header class="topbar">
+    <a class="brand" href="/">TaskFlow</a>
+    <nav aria-label="Primary navigation">
+      <a class="nav-link active" href="/">Dashboard</a>
+      <a class="nav-link" href="/users.html">Users</a>
+      <a class="nav-link" href="/tasks.html">Tasks</a>
+      <button id="logout-button" class="button secondary small" type="button">Sign out</button>
+    </nav>
+  </header>
+  <main class="container">
+    <section class="page-heading">
+      <div><p class="eyebrow">Overview</p><h1>Dashboard</h1><p class="muted">A quick view of your team’s work.</p></div>
+      <a class="button primary" href="/tasks.html">Manage tasks</a>
+    </section>
+    <div id="notification" class="notification" role="status" aria-live="polite"></div>
+    <section id="stats" class="stats-grid" aria-label="Task statistics">
+      <div class="stat-card"><span class="stat-label">Total users</span><strong id="total-users">—</strong></div>
+      <div class="stat-card"><span class="stat-label">Total tasks</span><strong id="total-tasks">—</strong></div>
+      <div class="stat-card"><span class="stat-label">Pending</span><strong id="pending-tasks">—</strong></div>
+      <div class="stat-card"><span class="stat-label">In progress</span><strong id="in-progress-tasks">—</strong></div>
+      <div class="stat-card"><span class="stat-label">Completed</span><strong id="completed-tasks">—</strong></div>
+      <div class="stat-card"><span class="stat-label">Overdue</span><strong id="overdue-tasks">—</strong></div>
+    </section>
+    <section class="panel">
+      <div class="panel-heading"><div><h2>Recently created tasks</h2><p class="muted">Your latest work items.</p></div><a class="text-link" href="/tasks.html">View all</a></div>
+      <div id="recent-tasks" class="task-list" aria-live="polite"></div>
+    </section>
+  </main>
+  <script type="module" src="/js/dashboard.js"></script>
+</body>
+</html>

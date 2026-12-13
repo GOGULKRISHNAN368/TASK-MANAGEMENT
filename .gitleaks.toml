@@ -1,0 +1,20 @@
+title = "Gitleaks configuration for Task Management API"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow example placeholders and test-only dummy passwords"
+paths = [
+  '''^\.env\.example$''',
+  '''^src/test/''',
+  '''^frontend-tests/''',
+  '''^postman/''',
+  '''^performance/''',
+  '''^docs/'''
+]
+regexes = [
+  '''change-me(-root)?''',
+  '''password1(23)?''',
+  '''secret123'''
+]

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Sign in to TaskFlow Task Management">
+  <title>Task Management | Sign In</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body data-page="login">
+  <header class="topbar">
+    <a class="brand" href="/login.html">TaskFlow</a>
+    <span class="muted">Task Management Workspace</span>
+  </header>
+  <main class="container auth-container">
+    <section class="panel auth-panel">
+      <div class="auth-header">
+        <p class="eyebrow">Welcome</p>
+        <h1 id="auth-heading">Sign in</h1>
+        <p class="muted">Access your team’s tasks and owners securely.</p>
+      </div>
+      <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+        <button id="tab-login" class="button primary small" type="button" role="tab" aria-selected="true">Sign in</button>
+        <button id="tab-register" class="button secondary small" type="button" role="tab" aria-selected="false">Create account</button>
+      </div>
+      <div id="notification" class="notification" role="status" aria-live="polite"></div>
+
+      <form id="login-form" novalidate>
+        <div class="form-grid auth-grid">
+          <label class="wide">Email
+            <input id="login-email" name="email" type="email" required maxlength="255" autocomplete="email">
+            <span class="field-error" data-error-for="email"></span>
+          </label>
+          <label class="wide">Password
+            <input id="login-password" name="password" type="password" required maxlength="72" autocomplete="current-password">
+            <span class="field-error" data-error-for="password"></span>
+          </label>
+        </div>
+        <div class="form-actions">
+          <button id="login-button" class="button primary" type="submit">Sign in</button>
+        </div>
+      </form>
+
+      <form id="register-form" novalidate hidden>
+        <div class="form-grid auth-grid">
+          <label class="wide">Name
+            <input id="register-name" name="name" required maxlength="100" autocomplete="name">
+            <span class="field-error" data-error-for="name"></span>
+          </label>
+          <label class="wide">Email
+            <input id="register-email" name="email" type="email" required maxlength="255" autocomplete="email">
+            <span class="field-error" data-error-for="email"></span>
+          </label>
+          <label class="wide">Password
+            <input id="register-password" name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password">
+            <span class="field-error" data-error-for="password"></span>
+            <small class="help-text">At least 8 characters.</small>
+          </label>
+        </div>
+        <div class="form-actions">
+          <button id="register-button" class="button primary" type="submit">Create account</button>
+        </div>
+      </form>
+    </section>
+  </main>
+  <script type="module" src="/js/login.js"></script>
+</body>
+</html>

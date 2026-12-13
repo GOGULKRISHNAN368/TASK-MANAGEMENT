@@ -1,0 +1,270 @@
+name: CD Pipeline (AWS ECR & EC2 SSM)
+
+# Manually gated until AWS OIDC, GitHub Secrets, security checks, and EC2 /etc/task-management/prod.env are configured.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production_deploy:
+        description: "Type DEPLOY to confirm AWS ECR push and EC2 SSM deployment from main"
+        required: true
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-south-1
+  ECR_REGISTRY: 886594960575.dkr.ecr.ap-south-1.amazonaws.com
+  ECR_REPOSITORY: task-management-api
+  EC2_INSTANCE_ID: i-071e12299009d44d2
+
+jobs:
+  quality-test-security:
+    name: Quality, Tests, Coverage, Dependency & Secret Checks
+    if: github.ref == 'refs/heads/main' && github.event.inputs.confirm_production_deploy == 'DEPLOY'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Gitleaks Secret Scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Hadolint Dockerfile
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+
+      - name: ShellCheck scripts
+        uses: ludeeus/action-shellcheck@v2.0.0
+        with:
+          scandir: ./scripts
+
+      - name: Actionlint workflows
+        uses: reviewdog/action-actionlint@v1.65.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+      - name: ESLint & 100% Vitest coverage
+        run: |
+          npm run lint
+          npm run test:coverage
+
+      - name: Audit npm dependencies (HIGH/CRITICAL)
+        run: npm audit --audit-level=high
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Run unit tests, MySQL 8.4 ITs, REST Assured & 100% JaCoCo gate
+        run: ./mvnw clean verify -B -Dapp.commit=${{ github.sha }}
+
+      - name: Populate Maven cache for Trivy FS & SBOM
+        run: ./mvnw dependency:resolve -B
+
+      - name: Generate CycloneDX SBOM
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          scan-type: fs
+          scan-ref: "."
+          format: cyclonedx
+          output: sbom.cdx.json
+          skip-dirs: .mvn/apache-maven-3.9.11
+
+      - name: Report all filesystem HIGH/CRITICAL vulnerabilities (fixed and unfixed)
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          scan-type: fs
+          scan-ref: "."
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          format: json
+          output: trivy-fs-report.json
+          exit-code: "0"
+          skip-dirs: .mvn/apache-maven-3.9.11
+
+      - name: Enforce filesystem blocking policy (fixed HIGH/CRITICAL and unfixed CRITICAL)
+        run: node .github/scripts/enforce-trivy-policy.mjs trivy-fs-report.json
+
+      - name: Upload CycloneDX SBOM & Trivy FS report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cd-sbom-and-fs-scan
+          path: |
+            sbom.cdx.json
+            trivy-fs-report.json
+
+      - name: Upload verified application JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-app-jar
+          path: target/task-management-api-*.jar
+
+  build-scan-push-ecr:
+    name: Docker Build, Trivy Scan, ECR Push & ECR Scan Verification
+    needs: quality-test-security
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      AWS_ROLE_TO_ASSUME: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+    outputs:
+      digest_uri: ${{ steps.ecr-meta.outputs.digest_uri }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download verified application JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: verified-app-jar
+          path: target/
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build production Docker image once (linux/amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPOSITORY }}:sha-${{ github.sha }}
+
+      - name: Report all container HIGH/CRITICAL vulnerabilities (fixed and unfixed)
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPOSITORY }}:sha-${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          format: json
+          output: trivy-image-report.json
+          exit-code: "0"
+
+      - name: Print and enforce Trivy image vulnerability policy
+        run: node .github/scripts/enforce-trivy-policy.mjs trivy-image-report.json
+
+      - name: Upload Trivy Docker image scan report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-image-report
+          path: trivy-image-report.json
+
+      - name: Require GitHub OIDC IAM role configuration
+        run: |
+          if [ -z "$AWS_ROLE_TO_ASSUME" ]; then
+            echo "::error::Missing required GitHub secret AWS_ROLE_TO_ASSUME (OIDC-only authentication)."
+            exit 1
+          fi
+
+      - name: Configure AWS credentials via GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Push scanned immutable image to Amazon ECR
+        run: docker push "${{ env.ECR_REGISTRY }}/${{ env.ECR_REPOSITORY }}:sha-${{ github.sha }}"
+
+      - id: ecr-meta
+        name: Resolve pushed ECR image digest
+        run: |
+          DIGEST=$(aws ecr describe-images \
+            --region "$AWS_REGION" \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-ids "imageTag=sha-${{ github.sha }}" \
+            --query "imageDetails[0].imageDigest" \
+            --output text)
+          if [ -z "$DIGEST" ] || [ "$DIGEST" = "None" ] || [[ "$DIGEST" != sha256:* ]]; then
+            echo "::error::Failed to resolve valid ECR sha256 digest for tag sha-${{ github.sha }} (got: $DIGEST)"
+            exit 1
+          fi
+          DIGEST_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}@${DIGEST}"
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "digest_uri=${DIGEST_URI}" >> "$GITHUB_OUTPUT"
+          echo "Resolved immutable ECR digest URI: ${DIGEST_URI}"
+
+      - name: Wait for ECR Basic Scan and enforce vulnerability policy
+        run: |
+          DIGEST="${{ steps.ecr-meta.outputs.digest }}"
+          echo "Waiting for ECR Basic Scan completion on ${DIGEST}..."
+          if ! aws ecr wait image-scan-complete \
+            --region "$AWS_REGION" \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-id "imageDigest=${DIGEST}"; then
+            echo "::error::ECR image scan waiter failed or timed out for ${DIGEST}."
+            exit 1
+          fi
+
+          aws ecr describe-image-scan-findings \
+            --region "$AWS_REGION" \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-id "imageDigest=${DIGEST}" \
+            --output json > ecr-scan-findings.json
+
+          node .github/scripts/verify-ecr-scan.mjs ecr-scan-findings.json
+
+      - name: Upload ECR Basic Scan findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ecr-scan-findings
+          path: ecr-scan-findings.json
+
+  deploy-ec2:
+    name: Deploy Digest to AWS EC2 via SSM & Verify Health
+    needs: build-scan-push-ecr
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      AWS_ROLE_TO_ASSUME: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require GitHub OIDC IAM role configuration
+        run: |
+          if [ -z "$AWS_ROLE_TO_ASSUME" ]; then
+            echo "::error::Missing required GitHub secret AWS_ROLE_TO_ASSUME (OIDC-only authentication)."
+            exit 1
+          fi
+
+      - name: Configure AWS credentials via GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Deploy immutable ECR digest to EC2 via AWS SSM and verify loopback health
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+          LOG_DRIVER: ${{ vars.AWS_LOG_DRIVER || 'json-file' }}
+        run: |
+          chmod +x scripts/deploy-aws.sh scripts/rollback-aws.sh scripts/health-check.sh scripts/smoke-test.sh
+          ./scripts/deploy-aws.sh "${{ needs.build-scan-push-ecr.outputs.digest_uri }}"
+
+      - name: Automated rollback via AWS SSM on failure
+        if: failure()
+        env:
+          LOG_DRIVER: ${{ vars.AWS_LOG_DRIVER || 'json-file' }}
+        run: ./scripts/rollback-aws.sh

@@ -1,0 +1,147 @@
+name: Security & SBOM Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  gitleaks:
+    name: Gitleaks Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  codeql:
+    name: CodeQL SAST (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [java-kotlin, javascript-typescript]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        if: matrix.language == 'java-kotlin'
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+      - uses: github/codeql-action/autobuild@v3
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{ matrix.language }}"
+
+  dependency-and-sbom:
+    name: npm audit, OWASP Dependency-Check & SBOM
+    runs-on: ubuntu-latest
+    env:
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Populate local Maven cache for Trivy
+        run: ./mvnw dependency:resolve -B
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=high
+      - name: Verify OWASP NVD API key is configured
+        run: |
+          if [ -z "$NVD_API_KEY" ]; then
+            echo "::error::OWASP Dependency-Check unavailable: NVD_API_KEY secret is not configured (NVD API v2 rejects empty API keys)."
+            exit 1
+          fi
+      - name: OWASP Dependency-Check
+        uses: dependency-check/Dependency-Check_Action@main
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        with:
+          project: task-management-api
+          path: "."
+          format: HTML,JSON
+          out: reports
+          args: >
+            --failOnCVSS 7
+            --suppression .github/dependency-check-suppressions.xml
+      - name: Generate CycloneDX SBOM
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          scan-type: fs
+          scan-ref: "."
+          format: cyclonedx
+          output: sbom.cdx.json
+          skip-dirs: .mvn/apache-maven-3.9.11
+      - name: Report all filesystem HIGH/CRITICAL vulnerabilities (fixed and unfixed)
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          scan-type: fs
+          scan-ref: "."
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          format: json
+          output: trivy-fs-report.json
+          exit-code: "0"
+          skip-dirs: .mvn/apache-maven-3.9.11
+      - name: Enforce Trivy filesystem vulnerability policy
+        run: node .github/scripts/enforce-trivy-policy.mjs trivy-fs-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sbom-and-security-reports
+          path: |
+            sbom.cdx.json
+            trivy-fs-report.json
+            reports/
+
+  container-scan:
+    name: Trivy Docker Image Scan (Fixed & Unfixed Policy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: ./mvnw package -DskipTests -B
+      - run: docker build -t task-management-api:security .
+      - name: Scan Docker image for all HIGH/CRITICAL CVEs (fixed and unfixed)
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: task-management-api:security
+          format: json
+          output: trivy-image-report.json
+          exit-code: "0"
+          ignore-unfixed: false
+          severity: HIGH,CRITICAL
+      - name: Print and enforce image vulnerability policy
+        run: node .github/scripts/enforce-trivy-policy.mjs trivy-image-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trivy-image-report
+          path: trivy-image-report.json
