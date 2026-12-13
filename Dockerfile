@@ -1,4 +1,4 @@
-FROM eclipse-temurin:21-jre AS runtime
+FROM eclipse-temurin:24-jre AS runtime
 WORKDIR /app
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
