@@ -4,6 +4,10 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["frontend-tests/unit/**/*.test.js"],
+    reporters: [
+      "default",
+      ["allure-vitest/reporter", { resultsDir: "allure-results/frontend" }]
+    ],
     coverage: {
       provider: "v8",
       reporter: ["text", "html", "lcov"],

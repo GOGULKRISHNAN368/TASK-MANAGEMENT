@@ -6,5 +6,7 @@ node_modules
 coverage
 playwright-report
 test-results
+allure-results
+allure-report
 *.md
 .env

@@ -5,10 +5,12 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
 
 import com.example.taskmanagement.integration.AbstractMySqlIntegrationTest;
+import io.qameta.allure.restassured.AllureRestAssured;
 import io.restassured.RestAssured;
 import io.restassured.filter.cookie.CookieFilter;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -23,6 +25,19 @@ class TaskManagementApiIT extends AbstractMySqlIntegrationTest {
     @BeforeEach
     void configureRestAssured() {
         RestAssured.port = port;
+        RestAssured.replaceFiltersWith(new AllureRestAssured()
+                .configureHttpExchange(exchange -> exchange
+                        .redactHeader("Authorization")
+                        .redactHeader("X-XSRF-TOKEN")
+                        .redactHeader("Cookie")
+                        .redactHeader("Set-Cookie")
+                        .redactCookie("JSESSIONID")
+                        .redactCookie("XSRF-TOKEN")));
+    }
+
+    @AfterEach
+    void resetRestAssured() {
+        RestAssured.reset();
     }
 
     @Test

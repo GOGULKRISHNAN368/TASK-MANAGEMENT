@@ -21,9 +21,22 @@
         <java.version>21</java.version>
         <rest-assured.version>7.0.0</rest-assured.version>
         <jacoco.version>0.8.14</jacoco.version>
+        <allure.version>3.2.0</allure.version>
         <maven.compiler.parameters>true</maven.compiler.parameters>
         <app.commit>local</app.commit>
     </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.qameta.allure</groupId>
+                <artifactId>allure-bom</artifactId>
+                <version>${allure.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <dependencies>
         <dependency>
@@ -100,6 +113,16 @@
             <groupId>io.rest-assured</groupId>
             <artifactId>json-path</artifactId>
             <version>${rest-assured.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.qameta.allure</groupId>
+            <artifactId>allure-junit-platform</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.qameta.allure</groupId>
+            <artifactId>allure-rest-assured</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

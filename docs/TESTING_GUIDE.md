@@ -18,3 +18,15 @@
    - Import `postman/TaskManagement.postman_collection.json` and `postman/Local.postman_environment.json`.
 6. **Performance Tests (Grafana k6):**
    - `performance/smoke-test.js`, `load-test.js`, and `stress-test.js`.
+7. **Unified Allure Test Reporting:**
+   - Backend JUnit Platform (`allure-junit-platform`) + REST Assured (`allure-rest-assured` with redacted `Authorization`, `X-XSRF-TOKEN`, `Cookie`, and `Set-Cookie` headers/cookies) write results to `target/allure-results` (`src/test/resources/allure.properties`).
+   - Frontend Vitest (`allure-vitest/reporter`) writes results to `allure-results/frontend`.
+   - Playwright E2E (`allure-playwright`, `chromium` + `mobile`) writes results with failure screenshots/traces to `allure-results/e2e`.
+   - Combine and inspect locally on Windows PowerShell:
+     ```powershell
+     .\mvnw.cmd clean verify -B
+     npm run test:coverage
+     npm run e2e
+     npm run allure:generate
+     npm run allure:open
+     ```

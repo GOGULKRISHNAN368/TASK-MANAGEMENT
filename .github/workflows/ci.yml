@@ -28,6 +28,13 @@ jobs:
         with:
           name: jacoco-report
           path: target/site/jacoco/
+      - name: Upload backend Allure results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: allure-results-backend
+          path: target/allure-results/
+          if-no-files-found: ignore
 
   frontend-test:
     name: Frontend ESLint & 100% Vitest Coverage
@@ -47,6 +54,13 @@ jobs:
         with:
           name: frontend-coverage
           path: coverage/
+      - name: Upload frontend Allure results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: allure-results-frontend
+          path: allure-results/frontend/
+          if-no-files-found: ignore
 
   playwright-e2e:
     name: Playwright E2E Smoke Suite
@@ -93,12 +107,20 @@ jobs:
           APP_PID=$!
           trap 'kill "$APP_PID" || true' EXIT
           ./scripts/health-check.sh http://127.0.0.1:8080
-          npx playwright test --project=chromium
+          npx playwright test
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: failure()
+        if: always()
         with:
           name: playwright-report
           path: playwright-report/
+          if-no-files-found: ignore
+      - name: Upload Playwright Allure results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: allure-results-e2e
+          path: allure-results/e2e/
+          if-no-files-found: ignore
 
   lint-infra:
     name: Hadolint, ShellCheck & Actionlint
@@ -157,3 +179,54 @@ jobs:
           args: >
             -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
             -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY || 'task-management-api' }}
+
+  allure-report:
+    name: Unified Allure Report
+    runs-on: ubuntu-latest
+    needs: [backend-test, frontend-test, playwright-e2e]
+    if: always()
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Download Allure results from all suites
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: allure-results-*
+          path: allure-results/combined
+          merge-multiple: true
+      - name: Prepare Allure environment and failure categories
+        run: node scripts/prepare-allure.mjs allure-results/combined
+      - name: Restore Allure history from gh-pages if available
+        run: |
+          mkdir -p gh-pages
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+            git fetch --depth=1 origin gh-pages
+            git archive FETCH_HEAD | tar -x -C gh-pages
+          fi
+      - name: Generate unified Allure report with history
+        uses: simple-elf/allure-report-action@58e6590adf6d8f196a0d771bf8a00e6921086a62 # v1.9
+        with:
+          allure_results: allure-results/combined
+          allure_report: allure-report
+          gh_pages: gh-pages
+          allure_history: allure-history
+          keep_reports: "20"
+      - name: Upload unified Allure HTML report artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: allure-report
+          path: allure-report/
+      - name: Publish Allure history and GitHub Pages report
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository_owner == 'GOGULKRISHNAN368'
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: allure-history
+          publish_branch: gh-pages

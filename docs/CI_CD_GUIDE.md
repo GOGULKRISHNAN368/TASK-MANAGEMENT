@@ -4,7 +4,7 @@
 
 | Workflow | File | Trigger | Purpose |
 |---|---|---|---|
-| CI Pipeline | `.github/workflows/ci.yml` | Push (`main`, `develop`), PR (`main`) | Maven verify (unit + `mysql:8.4` Testcontainers ITs + REST Assured + 100% JaCoCo), ESLint + 100% Vitest, Playwright E2E, Hadolint, ShellCheck, Actionlint, SonarQube Cloud |
+| CI Pipeline | `.github/workflows/ci.yml` | Push (`main`, `develop`), PR (`main`) | Maven verify (unit + `mysql:8.4` Testcontainers ITs + REST Assured + 100% JaCoCo), ESLint + 100% Vitest, Playwright E2E (desktop `chromium` + `mobile`), Unified Allure Report (`allure-report` artifact + `gh-pages` history on `main`), Hadolint, ShellCheck, Actionlint, SonarQube Cloud |
 | PR Validation | `.github/workflows/pr-checks.yml` | Pull request events | Conventional Commits (`scripts/validate-commits.sh`), PR title/body & secret-file diff check (`scripts/validate-pr.sh`) |
 | Security & SBOM | `.github/workflows/security.yml` | Push (`main`), PR, weekly cron, manual | Gitleaks, CodeQL (`java-kotlin`, `javascript-typescript`), `npm audit`, OWASP Dependency-Check, Trivy FS & image scans (reporting fixed + unfixed CVEs), CycloneDX SBOM artifact |
 | Performance | `.github/workflows/performance.yml` | Weekly cron, manual dispatch | Grafana k6 `smoke`, `load`, and `stress` suites |
