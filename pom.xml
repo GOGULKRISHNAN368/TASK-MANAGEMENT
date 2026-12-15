@@ -20,7 +20,7 @@
     <properties>
         <java.version>21</java.version>
         <rest-assured.version>7.0.0</rest-assured.version>
-        <jacoco.version>0.8.14</jacoco.version>
+        <jacoco.version>0.8.16</jacoco.version>
         <allure.version>3.2.0</allure.version>
         <maven.compiler.parameters>true</maven.compiler.parameters>
         <app.commit>local</app.commit>
