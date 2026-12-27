@@ -13,7 +13,7 @@
     "allure:open": "allure open target/allure-report"
   },
   "devDependencies": {
-    "@playwright/test": "^1.55.0",
+    "@playwright/test": "^1.66.1",
     "@vitest/coverage-v8": "^5.1.2",
     "allure-playwright": "3.16.0",
     "allure-vitest": "3.16.0",
